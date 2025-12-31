@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Firework Text Final</title>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no">
+<style>
+html,body{
+  margin:0;
+  padding:0;
+  overflow:hidden;
+  background:black;
+}
+canvas{display:block}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<audio id="rocketSound" src="sounds/rocket.mp3" preload="auto"></audio>
+<audio id="explodeSound" src="sounds/explode.mp3" preload="auto"></audio>
+
+<script>
+/* ================= BASIC ================= */
+const canvas=document.getElementById("c");
+const ctx=canvas.getContext("2d");
+
+const isMobile=innerWidth<768;
+const DPR=Math.min(devicePixelRatio||1,isMobile?1.5:2);
+
+function resize(){
+  canvas.width=innerWidth*DPR;
+  canvas.height=innerHeight*DPR;
+  canvas.style.width=innerWidth+"px";
+  canvas.style.height=innerHeight+"px";
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+addEventListener("resize",resize);
+resize();
+
+/* ================= SOUND ================= */
+const rocketSound=document.getElementById("rocketSound");
+const explodeSound=document.getElementById("explodeSound");
+
+function playRocket(){
+  rocketSound.currentTime=0;
+  rocketSound.volume=isMobile?0.35:0.6;
+  rocketSound.play();
+}
+function playExplode(){
+  explodeSound.currentTime=0;
+  explodeSound.volume=isMobile?0.6:0.9;
+  explodeSound.play();
+}
+
+/* ================= NEBULA BACKGROUND ================= */
+function drawNebula(){
+  const g=ctx.createRadialGradient(
+    innerWidth*0.7, innerHeight*0.3, 0,
+    innerWidth*0.7, innerHeight*0.3, innerWidth
+  );
+  g.addColorStop(0,"rgba(80,80,140,0.08)");
+  g.addColorStop(0.5,"rgba(20,20,60,0.05)");
+  g.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=g;
+  ctx.fillRect(0,0,innerWidth,innerHeight);
+}
+
+/* ================= STAR BACKGROUND ================= */
+const stars=Array.from(
+  {length:isMobile?140:260},
+  ()=>({
+    x:Math.random()*innerWidth,
+    y:Math.random()*innerHeight,
+    r:Math.random()*1.3+0.2,
+    a:Math.random(),
+    tw:Math.random()*0.02+0.005
+  })
+);
+
+function drawStars(){
+  for(const s of stars){
+    s.a+=s.tw;
+    if(s.a>1||s.a<0.2) s.tw*=-1;
+    ctx.globalAlpha=s.a;
+    ctx.fillStyle="white";
+    ctx.fillRect(s.x,s.y,s.r,s.r);
+  }
+  ctx.globalAlpha=1;
+}
+
+const twinklingStars = Array.from({length: isMobile?30:60}, ()=>({
+  x: Math.random()*innerWidth,
+  y: Math.random()*innerHeight*0.7,
+  r: Math.random()*2 + 1,
+  a: Math.random(),
+  t: Math.random()*0.01 + 0.003
+}));
+
+function drawTwinklingStars(){
+  for(const s of twinklingStars){
+    s.a += s.t;
+    if(s.a<0||s.a>1) s.t*=-1;
+    ctx.fillStyle = `rgba(255,255,255,${s.a})`;
+    ctx.fillRect(s.x,s.y,s.r,s.r);
+  }
+}
+
+
+/* ================= SHOOTING STAR ================= */
+const meteors=[];
+function spawnMeteor(){
+  if(Math.random()>0.004) return;
+    meteors.push({
+    x: Math.random()*innerWidth*0.8,
+    y: -20,
+    vx: Math.random()*1.2 + 1.5,
+    vy: Math.random()*1.2 + 1.5,
+    life: 200,
+     color: Math.random() > 0.5
+    ? "rgba(120,180,255,"   // xanh nhạt
+    : "rgba(190,140,255,"   // tím nhạt
+    });
+}
+function drawMeteors(){
+  meteors.forEach((m,i)=>{
+    ctx.strokeStyle = m.color + (m.life / 200) + ")";
+    ctx.beginPath();
+    ctx.moveTo(m.x,m.y);
+    ctx.lineTo(m.x-m.vx*6,m.y-m.vy*6);
+    ctx.stroke();
+
+    m.x+=m.vx;
+    m.y+=m.vy;
+    m.life--;
+    if(m.life<=0) meteors.splice(i,1);
+  });
+}
+
+/* ================= TEXT ================= */
+const TEXTS=[
+  "Kiều Trang",
+  "Chúc mừng năm mới",
+  "ღAnh yêu emღ",
+  "Bé Trang đáng yêu nhất",
+  "Anh thích em lắm đó",
+  "Năm mới ít ốm vặt nha",
+  "♡♡♡",
+  "𓍼ｌｏｖｅ ｕ🎀",
+  "₍ᐢ._.ᐢ₎♡ ༘",
+  "Vạn sự như ý",
+  "", "", "", ""
+];
+
+const textCache={};
+
+function splitTextMobile(text){
+  if(!isMobile||text.length<12) return [text];
+  const w=text.split(" ");
+  const mid=Math.ceil(w.length/2);
+  return [w.slice(0,mid).join(" "),w.slice(mid).join(" ")];
+}
+
+function getTextPixels(text){
+  if(textCache[text]) return textCache[text];
+
+  const lines=splitTextMobile(text);
+  const fontSize=isMobile?40:68;
+  const lineHeight=fontSize*1.2;
+
+  const off=document.createElement("canvas");
+  const o=off.getContext("2d");
+
+  o.font=`bold ${fontSize}px Arial`;
+  const w=Math.max(...lines.map(l=>o.measureText(l).width));
+
+  off.width=w+40;
+  off.height=lines.length*lineHeight+40;
+
+  o.font=`bold ${fontSize}px Arial`;
+  o.fillStyle="white";
+  o.textAlign="center";
+  o.textBaseline="middle";
+
+  lines.forEach((l,i)=>{
+    const y=off.height/2-(lines.length-1)*lineHeight/2+i*lineHeight;
+    o.fillText(l,off.width/2,y);
+  });
+
+  const img=o.getImageData(0,0,off.width,off.height).data;
+  const pts=[];
+  // const step=isMobile?3:2;
+  const step=3
+
+  for(let x=0;x<off.width;x+=step)
+    for(let y=0;y<off.height;y+=step)
+      if(img[(y*off.width+x)*4+3]>150)
+        pts.push({x:x-off.width/2,y:y-off.height/2});
+
+  return textCache[text]=pts;
+}
+
+/* ================= PARTICLES ================= */
+const rockets=[],fireworks=[],textParticles=[];
+const GRAVITY=isMobile?0.09:0.08;
+
+/* ================= ROCKET ================= */
+class Rocket{
+  constructor(x,y){
+    this.x=x;
+    this.y=innerHeight;
+    this.ty=y;
+    this.vy=-9;
+    playRocket();
+  }
+  update(){
+    this.y+=this.vy;
+    this.vy+=0.03;
+    if(this.y<=this.ty){
+      explode(this.x,this.y);
+      return false;
+    }
+    return true;
+  }
+  draw(){
+    ctx.strokeStyle="rgba(255,255,255,.8)";
+    ctx.beginPath();
+    ctx.moveTo(this.x,this.y);
+    ctx.lineTo(this.x,this.y+22);
+    ctx.stroke();
+  }
+}
+
+/* ================= FIRE PARTICLE ================= */
+class FireParticle{
+  constructor(x,y,color){
+    const a=Math.random()*Math.PI*2;
+    const speed=isMobile?Math.random()*2+6.5:Math.random()*8+10;
+    this.x=x; this.y=y;
+    this.vx=Math.cos(a)*speed;
+    this.vy=Math.sin(a)*speed;
+    this.alpha = 1;      // alpha bắt đầu = 1
+    this.color = color;
+    this.trail = [];
+  }
+  update(){
+    this.trail.push({x:this.x,y:this.y});
+    if(this.trail.length > (isMobile ? 30 : 35)) this.trail.shift();
+
+    this.vy += GRAVITY;
+    this.vx *= 0.97;
+    this.vy *= 0.97;
+    this.x += this.vx;
+    this.y += this.vy;
+
+    // giảm alpha dần
+    this.alpha *= 0.995;   // càng nhỏ -> mờ càng nhanh
+  }
+  draw(){
+  const size = isMobile ? 2.5 : 3.5; // 🔥 CHỈNH Ở ĐÂY
+
+  for(let i=0;i<this.trail.length;i++){
+    const t=this.trail[i];
+    ctx.globalAlpha = (i/this.trail.length) * 0.5 * this.alpha;
+    ctx.fillStyle = this.color;
+    ctx.fillRect(t.x,t.y,size,size);
+  }
+
+  ctx.globalAlpha = this.alpha;
+  ctx.fillStyle = this.color;
+  ctx.fillRect(this.x,this.y,size,size);
+  ctx.globalAlpha = 1;
+}
+
+}
+
+/* ================= TEXT PARTICLE ================= */
+class TextParticle{
+  constructor(x,y,tx,ty,color){
+    this.x=x; this.y=y;
+    this.tx=tx; this.ty=ty;
+    this.vx=(Math.random()-0.5)*6;
+    this.vy=(Math.random()-0.5)*6;
+    this.phase=0;
+    this.hold=150;
+    this.alpha=1.2;
+    this.color=color;
+  }
+  update(){
+    if(this.phase===0){
+      this.vx+=(this.tx-this.x)*0.05;
+      this.vy+=(this.ty-this.y)*0.05;
+      this.vx*=0.6; this.vy*=0.6;
+      this.x+=this.vx; this.y+=this.vy;
+      if(Math.abs(this.tx-this.x)<1){
+        this.phase=1;
+        this.x=this.tx; this.y=this.ty;
+      }
+    }else if(this.phase===1){
+     // this.alpha*=0.995;
+      if(--this.hold<=0){
+        this.phase=2;
+        this.vx=(Math.random()-0.5)*2;
+        this.vy=Math.random()*-1;
+      }
+    }else{
+      this.alpha*=0.994;
+      this.vy+=GRAVITY*0.7;
+      this.vx*=0.99;
+      this.x+=this.vx;
+      this.y+=this.vy;
+    }
+  }
+  draw(){
+    ctx.globalAlpha=Math.max(0,this.alpha);
+    ctx.fillStyle=this.color;
+    ctx.fillRect(this.x,this.y,2,2);
+    ctx.globalAlpha=1;
+  }
+}
+
+/* ================= EXPLODE ================= */
+function explode(x,y){
+  playExplode();
+  const color=`hsl(${Math.random()*360},100%,65%)`;
+  for(let i=0;i<(isMobile?80:160);i++)
+    fireworks.push(new FireParticle(x,y,color));
+
+  const txt=TEXTS[Math.floor(Math.random()*TEXTS.length)];
+  for(const p of getTextPixels(txt))
+    textParticles.push(new TextParticle(x,y,x+p.x,y+p.y,color));
+}
+
+/* ================= INPUT ================= */
+canvas.addEventListener("pointerdown",e=>{
+  if(rockets.length >= 3) return;
+  rockets.push(new Rocket(e.clientX,e.clientY));
+});
+
+/* ================= LOOP ================= */
+function loop(){
+  // === CLEAR CANVAS CHUẨN (KHÔNG LƯU VẾT) ===
+  ctx.clearRect(0,0,innerWidth,innerHeight);
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,innerWidth,innerHeight);
+
+  // background
+  drawNebula();
+  drawStars();
+  drawTwinklingStars();
+  spawnMeteor();
+  drawMeteors();
+
+  // rockets
+  rockets.forEach((r,i)=>{
+    if(!r.update()) rockets.splice(i,1);
+    else r.draw();
+  });
+
+  // fire particles
+  fireworks.forEach((f,i)=>{
+    f.update();
+    f.draw();
+    if(f.alpha < 0.05) fireworks.splice(i,1);
+  });
+
+  // text particles
+  textParticles.forEach((p,i)=>{
+    p.update();
+    p.draw();
+    if(p.alpha < 0.09 || p.y > innerHeight + 50){
+      textParticles.splice(i,1);
+    }
+  });
+
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
